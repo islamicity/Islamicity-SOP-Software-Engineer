@@ -9,10 +9,11 @@ import { SopLibraryTab } from './components/SopLibraryTab';
 import { CalculatorsTab } from './components/CalculatorsTab';
 import { DakwahFinanceTab } from './components/DakwahFinanceTab';
 import { SecurityAuditTab } from './components/SecurityAuditTab';
+import { ArchitectureTab } from './components/ArchitectureTab';
 import { AlertsModal } from './components/AlertsModal';
 
-import { ActiveTab, UserProfile, UserRole, FinancialTransaction, PipelineRun, SystemAlert, AuditLog } from './types';
-import { initialUsers, initialJamaah, initialTransactions, initialPipelines, initialAlerts, initialAuditLogs } from './data/mockData';
+import { ActiveTab, UserProfile, UserRole, FinancialTransaction, PipelineRun, SystemAlert, AuditLog, CicdWebhookConfig, WebhookDeliveryLog } from './types';
+import { initialUsers, initialJamaah, initialTransactions, initialPipelines, initialAlerts, initialAuditLogs, initialCicdWebhooks, initialWebhookLogs } from './data/mockData';
 import { documentsData } from './data/documentsData';
 
 export default function App() {
@@ -29,6 +30,8 @@ export default function App() {
   const [jamaahList, setJamaahList] = useState(initialJamaah);
   const [alerts, setAlerts] = useState<SystemAlert[]>(initialAlerts);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(initialAuditLogs);
+  const [cicdWebhooks, setCicdWebhooks] = useState<CicdWebhookConfig[]>(initialCicdWebhooks);
+  const [webhookLogs, setWebhookLogs] = useState<WebhookDeliveryLog[]>(initialWebhookLogs);
   
   // Alerts modal
   const [alertsModalOpen, setAlertsModalOpen] = useState(false);
@@ -123,6 +126,45 @@ export default function App() {
     setAuditLogs(prev => [log, ...prev]);
   };
 
+  const handleAddCicdWebhook = (webhook: CicdWebhookConfig) => {
+    setCicdWebhooks(prev => [webhook, ...prev]);
+    handleAuditLogAdd({
+      id: `AUD-${Date.now().toString().slice(-4)}`,
+      timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      userId: currentUser.id,
+      userName: currentUser.name,
+      action: 'WEBHOOK_REGISTERED',
+      module: 'CI/CD Engine',
+      ipAddress: '103.144.12.89',
+      status: 'Success',
+      details: `Webhook baru "${webhook.name}" (${webhook.url}) didaftarkan untuk event: ${webhook.events.join(', ')}`
+    });
+  };
+
+  const handleToggleCicdWebhook = (id: string) => {
+    setCicdWebhooks(prev => prev.map(w => w.id === id ? { ...w, enabled: !w.enabled } : w));
+  };
+
+  const handleDeleteCicdWebhook = (id: string) => {
+    setCicdWebhooks(prev => prev.filter(w => w.id !== id));
+  };
+
+  const handleRecordWebhookDeliveries = (logs: WebhookDeliveryLog[]) => {
+    setWebhookLogs(prev => [...logs, ...prev]);
+    setCicdWebhooks(prev =>
+      prev.map(wh => {
+        const matched = logs.find(l => l.webhookId === wh.id);
+        if (!matched) return wh;
+        return {
+          ...wh,
+          lastTriggeredAt: matched.timestamp,
+          lastStatus: matched.responseCode === 200 ? '200 OK' : '500 Error',
+          lastLatencyMs: matched.latencyMs
+        };
+      })
+    );
+  };
+
   const unacknowledgedCount = alerts.filter(a => !a.acknowledged).length;
 
   return (
@@ -173,7 +215,14 @@ export default function App() {
               pipelines={pipelines}
               onAddPipeline={handleAddPipeline}
               onAddAuditLog={handleAuditLogAdd}
+              onAddAlert={handleAddAlert}
               currentUser={currentUser}
+              webhooks={cicdWebhooks}
+              webhookLogs={webhookLogs}
+              onAddWebhook={handleAddCicdWebhook}
+              onToggleWebhook={handleToggleCicdWebhook}
+              onDeleteWebhook={handleDeleteCicdWebhook}
+              onRecordWebhookDeliveries={handleRecordWebhookDeliveries}
             />
           )}
 
@@ -222,6 +271,13 @@ export default function App() {
           {activeTab === 'security-audit' && (
             <SecurityAuditTab
               auditLogs={auditLogs}
+              currentUser={currentUser}
+              onAddAuditLog={handleAuditLogAdd}
+            />
+          )}
+
+          {activeTab === 'architecture' && (
+            <ArchitectureTab
               currentUser={currentUser}
               onAddAuditLog={handleAuditLogAdd}
             />

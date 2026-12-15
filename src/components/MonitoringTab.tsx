@@ -14,6 +14,7 @@ import {
   ArrowDown
 } from 'lucide-react';
 import { SystemAlert, AuditLog, UserProfile } from '../types';
+import { ResourceQuotaPanel } from './ResourceQuotaPanel';
 
 interface MonitoringTabProps {
   alerts: SystemAlert[];
@@ -257,6 +258,16 @@ export const MonitoringTab: React.FC<MonitoringTabProps> = ({
         </div>
 
       </div>
+
+      {/* Resource Allocation & Multi-Environment Quota Management */}
+      <ResourceQuotaPanel
+        currentUser={currentUser}
+        liveProdCpuPct={cpuUsage}
+        liveProdMemPct={memoryUsage}
+        liveProdPods={activePods}
+        onAddAuditLog={onAddAuditLog}
+        onAddAlert={onAddAlert}
+      />
 
       {/* Grid: Alert Feed & Node Hardware Telemetry */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

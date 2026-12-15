@@ -6,7 +6,8 @@ export type ActiveTab =
   | 'sop-library'
   | 'calculators'
   | 'dakwah-finance'
-  | 'security-audit';
+  | 'security-audit'
+  | 'architecture';
 
 export type UserRole = 
   | 'Cloud Architect'
@@ -132,4 +133,125 @@ export interface AuditLog {
   ipAddress: string;
   status: 'Success' | 'Denied' | 'Warning';
   details: string;
+}
+
+export interface BankApiEndpoint {
+  id: string;
+  bankName: string;
+  bankCode: string;
+  protocol: 'SNAP BI Open API v2.4' | 'ISO 20022 REST' | 'mTLS Webhook Gateway';
+  status: 'connected' | 'syncing' | 'offline' | 'error';
+  latencyMs: number;
+  lastSyncTime: string;
+  endpointUrl: string;
+  successRate: number;
+  activeAccounts: string[];
+}
+
+export interface BankingSyncEvent {
+  id: string;
+  timestamp: string;
+  bankName: string;
+  eventType: 'INBOUND_VA_PAYMENT' | 'QRIS_SETTLEMENT' | 'MUTATION_RECONCILE' | 'ACCOUNT_INQUIRY';
+  amount: number;
+  referenceNo: string;
+  accountNo: string;
+  customerName: string;
+  status: 'SUCCESS' | 'PENDING' | 'REJECTED';
+  signatureVerified: boolean;
+}
+
+export type WebhookTriggerEvent = 'pipeline.success' | 'pipeline.failed' | 'pipeline.rollback';
+
+export interface CicdWebhookConfig {
+  id: string;
+  name: string;
+  url: string;
+  secret: string;
+  events: WebhookTriggerEvent[];
+  enabled: boolean;
+  createdAt: string;
+  lastTriggeredAt?: string;
+  lastStatus?: '200 OK' | '500 Error';
+  lastLatencyMs?: number;
+}
+
+export interface WebhookDeliveryLog {
+  id: string;
+  webhookId: string;
+  webhookName: string;
+  url: string;
+  event: WebhookTriggerEvent;
+  runId: string;
+  timestamp: string;
+  responseCode: number;
+  latencyMs: number;
+  payloadPreview: string;
+  signatureHeader: string;
+  status: 'delivered' | 'failed';
+}
+
+export interface EnvironmentQuota {
+  id: 'production' | 'staging' | 'development';
+  name: string;
+  region: string;
+  namespace: string;
+  cpuUsed: number;
+  cpuLimit: number;
+  memoryUsedGb: number;
+  memoryLimitGb: number;
+  storageUsedGb: number;
+  storageLimitGb: number;
+  podsRunning: number;
+  podsLimit: number;
+}
+
+export type ArchNodeCategory =
+  | 'ingress'
+  | 'gateway'
+  | 'service'
+  | 'database'
+  | 'cache'
+  | 'queue'
+  | 'storage'
+  | 'security'
+  | 'observability';
+
+export interface ArchNode {
+  id: string;
+  name: string;
+  category: ArchNodeCategory;
+  tech: string;
+  layer: number;
+  x: number;
+  y: number;
+  replicas: string;
+  cpuMem: string;
+  port: string;
+  description: string;
+  haMode: string;
+}
+
+export interface ArchEdge {
+  id: string;
+  source: string;
+  target: string;
+  protocol: string;
+  trafficType: 'sync' | 'async' | 'data' | 'security';
+  label: string;
+}
+
+export interface ArchitectureTopology {
+  id: string;
+  title: string;
+  summary: string;
+  cloudProvider: string;
+  scaleTier: string;
+  estimatedMonthlyCostUsd: number;
+  slaTarget: string;
+  nodes: ArchNode[];
+  edges: ArchEdge[];
+  securityHighlights: string[];
+  generatedBy: 'preset' | 'gemini-ai';
+  updatedAt: string;
 }

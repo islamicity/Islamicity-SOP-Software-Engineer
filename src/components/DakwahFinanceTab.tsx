@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   HeartHandshake, 
   DollarSign, 
@@ -13,12 +13,18 @@ import {
   RefreshCw, 
   CheckCircle2, 
   Building2, 
-  Share2,
-  Lock,
-  Search
+  Share2, 
+  Lock, 
+  Search, 
+  Zap, 
+  Radio, 
+  ArrowUpRight 
 } from 'lucide-react';
-import { FinancialTransaction, JamaahProfile, AuditLog, UserProfile } from '../types';
+import { FinancialTransaction, JamaahProfile, AuditLog, UserProfile, BankApiEndpoint, BankingSyncEvent } from '../types';
 import { formatRupiah, exportTransactionsToCSV, exportJamaahToCSV, printFinancialReport, buildWhatsAppLink, generateSimpleHash } from '../utils/exportUtils';
+import { initialBankEndpoints, initialSyncEvents, generateMockBankTransaction } from '../services/bankingApiService';
+import { BankingApiModal } from './BankingApiModal';
+import { CashFlowChart } from './CashFlowChart';
 
 interface DakwahFinanceTabProps {
   transactions: FinancialTransaction[];
@@ -40,9 +46,15 @@ export const DakwahFinanceTab: React.FC<DakwahFinanceTabProps> = ({
   const [activeSubTab, setActiveSubTab] = useState<'transaksi' | 'jamaah' | 'whatsapp' | 'agenda'>('transaksi');
   const [searchTerm, setSearchTerm] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
+  const [showBankModal, setShowBankModal] = useState(false);
   const [ledgerVerified, setLedgerVerified] = useState<boolean | null>(null);
   const [bankSyncLoading, setBankSyncLoading] = useState(false);
   const [pushNotification, setPushNotification] = useState<string | null>(null);
+
+  // Banking Integration State
+  const [bankEndpoints, setBankEndpoints] = useState<BankApiEndpoint[]>(initialBankEndpoints);
+  const [syncEvents, setSyncEvents] = useState<BankingSyncEvent[]>(initialSyncEvents);
+  const [autoSyncEnabled, setAutoSyncEnabled] = useState(true);
 
   // New Transaction Form State
   const [newType, setNewType] = useState<'Pemasukan' | 'Pengeluaran'>('Pemasukan');
@@ -56,6 +68,83 @@ export const DakwahFinanceTab: React.FC<DakwahFinanceTabProps> = ({
   const [selectedJamaahForWa, setSelectedJamaahForWa] = useState<JamaahProfile>(jamaahList[0]);
   const [waTemplateType, setWaTemplateType] = useState<'iuran' | 'terima_kasih' | 'agenda'>('iuran');
   const [waDispatchSuccess, setWaDispatchSuccess] = useState<string | null>(null);
+
+  // Periodic Auto-Sync Heartbeat Simulation
+  useEffect(() => {
+    if (!autoSyncEnabled) return;
+    const interval = setInterval(() => {
+      // Subtle latency oscillation
+      setBankEndpoints(prev => prev.map(ep => ({
+        ...ep,
+        latencyMs: Math.max(20, Math.min(85, ep.latencyMs + Math.floor(Math.random() * 6 - 3))),
+        lastSyncTime: 'Beberapa detik lalu'
+      })));
+    }, 15000);
+    return () => clearInterval(interval);
+  }, [autoSyncEnabled]);
+
+  // Execute Bank Synchronization
+  const handleExecuteBankSync = (
+    endpointId: string,
+    donorName: string,
+    amount: number,
+    category: 'Infaq Jumat' | 'Sedekah Subuh' | 'Zakat Mal' | 'Iuran Bulanan' = 'Iuran Bulanan'
+  ) => {
+    setBankSyncLoading(true);
+    const endpoint = bankEndpoints.find(e => e.id === endpointId) || bankEndpoints[0];
+
+    setTimeout(() => {
+      setBankSyncLoading(false);
+      const lastTxn = transactions[0];
+      const prevHash = lastTxn ? lastTxn.hash : '0000000000000000000000000000000000000000000000000000000000000000';
+
+      const { transaction, event } = generateMockBankTransaction(
+        endpoint,
+        donorName,
+        amount,
+        category,
+        prevHash
+      );
+
+      onAddTransaction(transaction);
+      setSyncEvents(prev => [event, ...prev]);
+
+      // Update matching jamaah status
+      const matchingJamaah = jamaahList.find(j => j.name === donorName);
+      if (matchingJamaah) {
+        onUpdateJamaahStatus(matchingJamaah.id, 'Lunas');
+      }
+
+      setPushNotification(`🔔 PEMBAYARAN MASUK SNAP BI: ${formatRupiah(amount)} dari ${donorName} via ${endpoint.bankName}. Hash Ledger Terverifikasi & Riwayat Jamaah Diperbarui!`);
+      setTimeout(() => setPushNotification(null), 8000);
+
+      onAddAuditLog({
+        id: `AUD-${Date.now().toString().slice(-4)}`,
+        timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
+        userId: 'system-banking-gateway',
+        userName: `${endpoint.bankName} SNAP Gateway`,
+        action: 'OPEN_BANKING_SETTLEMENT',
+        module: 'Banking API Integration',
+        ipAddress: '103.14.88.21',
+        status: 'Success',
+        details: `Webhook SNAP BI diverifikasi HMAC-SHA512: ${formatRupiah(amount)} diterima dari ${donorName} (${event.referenceNo})`
+      });
+    }, 900);
+  };
+
+  const handlePingEndpoints = () => {
+    setBankSyncLoading(true);
+    setTimeout(() => {
+      setBankSyncLoading(false);
+      setBankEndpoints(prev => prev.map(ep => ({
+        ...ep,
+        latencyMs: Math.floor(25 + Math.random() * 30),
+        lastSyncTime: 'Baru saja'
+      })));
+      setPushNotification('✅ Ping Semua Gateway Bank Syariah Berhasil: Rata-rata latensi 34ms (Status: Healthy)');
+      setTimeout(() => setPushNotification(null), 5000);
+    }, 600);
+  };
 
   // Calculations
   const totalIncome = transactions
@@ -239,13 +328,22 @@ export const DakwahFinanceTab: React.FC<DakwahFinanceTabProps> = ({
 
         <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={handleSimulateBankWebhook}
+            onClick={() => setShowBankModal(true)}
+            className="px-3.5 py-2 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+            title="Kelola gateway API perbankan SNAP BI dan simulasi transaksi real-time"
+          >
+            <Building2 className="h-4 w-4 text-cyan-500" />
+            <span>Open Banking Gateway ({bankEndpoints.length} Bank)</span>
+          </button>
+
+          <button
+            onClick={() => handleExecuteBankSync(bankEndpoints[0].id, jamaahList[0].name, 500000, 'Iuran Bulanan')}
             disabled={bankSyncLoading}
-            className="px-3.5 py-2 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
             title="Simulasikan pembayaran masuk otomatis dari BSI Virtual Account"
           >
-            <RefreshCw className={`h-4 w-4 ${bankSyncLoading ? 'animate-spin' : ''}`} />
-            {bankSyncLoading ? 'Sinkronisasi...' : 'Simulasi Sinkron Bank'}
+            <RefreshCw className={`h-4 w-4 ${bankSyncLoading ? 'animate-spin text-emerald-500' : ''}`} />
+            {bankSyncLoading ? 'Sinkronisasi...' : 'Sinkron Cepat'}
           </button>
 
           <button
@@ -255,6 +353,74 @@ export const DakwahFinanceTab: React.FC<DakwahFinanceTabProps> = ({
             <Plus className="h-4 w-4" />
             Catat Transaksi Kas
           </button>
+        </div>
+      </div>
+
+      {/* EXTERNAL BANKING REAL-TIME TRANSACTION SYNC STATUS INDICATOR */}
+      <div className="p-4 sm:p-5 rounded-2xl border border-cyan-500/20 bg-gradient-to-r from-cyan-950/20 via-slate-900/60 to-emerald-950/20 dark:bg-slate-900/90 shadow-sm transition-all space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="relative">
+              <div className="h-9 w-9 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-500 flex items-center justify-center">
+                <Building2 className="h-5 w-5" />
+              </div>
+              <span className="absolute -top-0.5 -right-0.5 flex h-3 w-3">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500" />
+              </span>
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                  Status Sinkronisasi API Perbankan Eksternal (SNAP BI)
+                </span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                  REAL-TIME SYNC AKTIF
+                </span>
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
+                <span>Webhook Inbound: <code className="font-mono text-cyan-600 dark:text-cyan-400">/v1/webhooks/banking/snap</code></span>
+                <span>&bull;</span>
+                <span>Protokol: <strong>mTLS 1.3 &amp; HMAC-SHA512</strong></span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setShowBankModal(true)}
+              className="px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+            >
+              <Zap className="h-3.5 w-3.5" />
+              Buka Gateway &amp; Uji Simulasi
+              <ArrowUpRight className="h-3.5 w-3.5 ml-0.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Bank Connection Pills & Micro-Telemetry */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-slate-200/50 dark:border-slate-800/80">
+          {bankEndpoints.map((ep) => (
+            <div
+              key={ep.id}
+              onClick={() => setShowBankModal(true)}
+              className="p-2.5 rounded-xl bg-white/70 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-800 hover:border-cyan-500/40 transition-all cursor-pointer flex items-center justify-between text-xs"
+              title={`Klik untuk menguji koneksi ${ep.bankName}`}
+            >
+              <div className="min-w-0 pr-1">
+                <div className="font-bold text-slate-800 dark:text-slate-200 text-[11px] truncate">
+                  {ep.bankName.split(' ')[0]} {ep.bankName.includes('BSI') ? 'BSI' : ep.bankName.includes('Muamalat') ? 'Muamalat' : ep.bankName.includes('BCA') ? 'BCA Syariah' : 'Mega Syariah'}
+                </div>
+                <div className="text-[10px] text-slate-400 font-mono">
+                  Latensi: <span className="text-emerald-500 font-bold">{ep.latencyMs}ms</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 font-mono">OK</span>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -327,6 +493,9 @@ export const DakwahFinanceTab: React.FC<DakwahFinanceTabProps> = ({
         </div>
 
       </div>
+
+      {/* RECHARTS MONTHLY CASH FLOW TREND & COMPOSITION ANALYTICS */}
+      <CashFlowChart transactions={transactions} />
 
       {/* Sub Navigation Bar: Transaksi / Jamaah / WhatsApp / Agenda */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-2">
@@ -854,6 +1023,20 @@ export const DakwahFinanceTab: React.FC<DakwahFinanceTabProps> = ({
           </div>
         </div>
       )}
+
+      {/* BANKING API INTEGRATION & SNAP BI MODAL */}
+      <BankingApiModal
+        isOpen={showBankModal}
+        onClose={() => setShowBankModal(false)}
+        endpoints={bankEndpoints}
+        syncEvents={syncEvents}
+        onTriggerSync={handleExecuteBankSync}
+        onPingEndpoints={handlePingEndpoints}
+        jamaahList={jamaahList}
+        autoSyncEnabled={autoSyncEnabled}
+        onToggleAutoSync={() => setAutoSyncEnabled(!autoSyncEnabled)}
+        isSyncing={bankSyncLoading}
+      />
 
     </div>
   );

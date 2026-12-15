@@ -10,7 +10,8 @@ import {
   ShieldAlert,
   Terminal,
   Zap,
-  BookOpen
+  BookOpen,
+  Network
 } from 'lucide-react';
 import { ActiveTab, UserProfile } from '../types';
 
@@ -49,6 +50,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: <Activity className="h-4 w-4" />,
       badge: 'Real-time',
       desc: 'CPU, RAM, K8s Pods, latensi & incident'
+    },
+    {
+      id: 'architecture',
+      label: 'Arsitektur Cloud AI',
+      icon: <Network className="h-4 w-4" />,
+      badge: 'AI Canvas',
+      desc: 'Generator topologi microservices & DB'
     },
     {
       id: 'rbac',

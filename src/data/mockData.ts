@@ -1,4 +1,4 @@
-import { JamaahProfile, FinancialTransaction, PipelineRun, SystemAlert, AuditLog, UserProfile } from '../types';
+import { JamaahProfile, FinancialTransaction, PipelineRun, SystemAlert, AuditLog, UserProfile, CicdWebhookConfig, WebhookDeliveryLog } from '../types';
 
 export const initialUsers: UserProfile[] = [
   {
@@ -320,3 +320,48 @@ export const initialAuditLogs: AuditLog[] = [
     details: 'Verifikasi kepatuhan rotasi kunci API Bank Syariah 90-hari'
   }
 ];
+
+export const initialCicdWebhooks: CicdWebhookConfig[] = [
+  {
+    id: 'wh-slack-ops',
+    name: 'Slack #devops-releases',
+    url: 'https://hooks.slack.com/services/T04ISL/B08OPS/99xK7aLmPqR',
+    secret: 'whsec_islamicity_slack_9a8f7c6b',
+    events: ['pipeline.success', 'pipeline.failed', 'pipeline.rollback'],
+    enabled: true,
+    createdAt: '2026-10-01',
+    lastTriggeredAt: '12 menit yang lalu',
+    lastStatus: '200 OK',
+    lastLatencyMs: 42
+  },
+  {
+    id: 'wh-pagerduty-sre',
+    name: 'PagerDuty SRE On-Call',
+    url: 'https://events.pagerduty.com/v2/enqueue/islamicity-prod',
+    secret: 'whsec_pd_critical_44e2b109',
+    events: ['pipeline.failed', 'pipeline.rollback'],
+    enabled: true,
+    createdAt: '2026-10-03',
+    lastTriggeredAt: '2 hari yang lalu',
+    lastStatus: '200 OK',
+    lastLatencyMs: 68
+  }
+];
+
+export const initialWebhookLogs: WebhookDeliveryLog[] = [
+  {
+    id: 'DLV-9012',
+    webhookId: 'wh-slack-ops',
+    webhookName: 'Slack #devops-releases',
+    url: 'https://hooks.slack.com/services/T04ISL/B08OPS/99xK7aLmPqR',
+    event: 'pipeline.success',
+    runId: 'RUN-2026-1092',
+    timestamp: '12 menit yang lalu',
+    responseCode: 200,
+    latencyMs: 42,
+    signatureHeader: 'sha256=7b9e31c84a20f5d9c3b1a8e402f19d3c',
+    payloadPreview: '{"event":"pipeline.success","runId":"RUN-2026-1092","branch":"main","environment":"production","status":"success","commit":"8f3e2b9"}',
+    status: 'delivered'
+  }
+];
+
